@@ -36,7 +36,7 @@ export default function Header({
     <header className="w-full">
       <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 py-4 sm:flex-nowrap sm:px-6 sm:py-5">
         <span className="font-mono text-sm font-semibold tracking-tight select-none">
-          Type<span className="text-sky-400">Speed</span>
+          Sam<span className="text-sky-400">TypeShii</span>
         </span>
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 gap-y-1.5 sm:gap-2">

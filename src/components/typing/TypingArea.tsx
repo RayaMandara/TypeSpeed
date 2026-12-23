@@ -20,8 +20,13 @@ interface TypingAreaProps {
  * keystrokes through an invisible input so both hardware keyboards and
  * mobile virtual keyboards work.
  */
+/** Number of text lines visible at once in the passage viewport. */
+const VISIBLE_LINES = 3;
+
 function TypingArea({ passage, input, status, onInputChange }: TypingAreaProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLParagraphElement>(null);
 
   // Focus the sink on mount, whenever the test returns to idle, and after
   // every restart (new passage) — except while the user is cycling modes
@@ -59,6 +64,36 @@ function TypingArea({ passage, input, status, onInputChange }: TypingAreaProps) 
     inputRef.current?.focus();
   };
 
+  // Fixed 3-line viewport: long passages slide upward as the caret moves
+  // down (smooth transform, no layout shift), clipped under a soft fade at
+  // both edges so the text never dumps its full height onto the page.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    const text = textRef.current;
+    if (!viewport || !text) return;
+
+    const apply = () => {
+      const lineH = parseFloat(getComputedStyle(text).lineHeight);
+      if (!Number.isFinite(lineH) || lineH <= 0) return;
+      viewport.style.height = `${lineH * VISIBLE_LINES}px`;
+
+      const caret = text.querySelector<HTMLElement>("[data-current]");
+      if (!caret) {
+        text.style.transform = "translateY(0px)";
+        return;
+      }
+      // Anchor the caret line half a line from the top: the next line is
+      // already peeking through the bottom fade while the current line is
+      // still being typed (never waits for the last word).
+      const shift = Math.max(0, caret.offsetTop - lineH * 0.5);
+      text.style.transform = `translateY(${-shift}px)`;
+    };
+
+    apply();
+    window.addEventListener("resize", apply);
+    return () => window.removeEventListener("resize", apply);
+  }, [input, passage]);
+
   const caretIndex = input.length;
 
   return (
@@ -79,39 +114,45 @@ function TypingArea({ passage, input, status, onInputChange }: TypingAreaProps) 
         style={{ fontSize: 16 }}
       />
 
-      <p className="font-mono text-xl leading-[1.9] break-words text-muted-foreground/50 sm:text-2xl">
-        {Array.from(passage).map((char, index) => {
-          const typed = index < input.length;
-          const correct = typed && input[index] === char;
-          const isCaret = index === caretIndex;
+      <div ref={viewportRef} className="ta-viewport relative overflow-hidden">
+        <p
+          ref={textRef}
+          className="ta-text font-mono text-xl leading-[1.9] break-words text-muted-foreground/50 sm:text-2xl"
+        >
+          {Array.from(passage).map((char, index) => {
+            const typed = index < input.length;
+            const correct = typed && input[index] === char;
+            const isCaret = index === caretIndex;
 
-          return (
-            <span
-              key={index}
-              className={cn(
-                "relative",
-                typed && correct && "text-foreground",
-                typed && !correct && "text-red-400",
-                typed && !correct && char === " " && "border-b border-red-400/80",
-              )}
-            >
-              {char}
-              {isCaret && (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-0 bottom-0 left-0 w-0.5 animate-[caret-blink_1s_step-end_infinite] bg-[var(--color-primary)]"
-                />
-              )}
-            </span>
-          );
-        })}
-      </p>
+            return (
+              <span
+                key={index}
+                data-current={isCaret ? "1" : undefined}
+                className={cn(
+                  "relative",
+                  typed && correct && "text-foreground",
+                  typed && !correct && "text-red-400",
+                  typed && !correct && char === " " && "border-b border-red-400/80",
+                )}
+              >
+                {char}
+                {isCaret && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-0 bottom-0 left-0 w-0.5 animate-[caret-blink_1s_step-end_infinite] bg-[var(--color-primary)]"
+                  />
+                )}
+              </span>
+            );
+          })}
+        </p>
+      </div>
 
       {/* Reserved space keeps the layout from shifting when typing starts. */}
       <p
         aria-hidden="true"
         className={cn(
-          "mt-5 text-center text-xs tracking-wide text-muted-foreground/60 transition-opacity duration-300",
+          "mt-3 text-center text-xs tracking-wide text-muted-foreground/60 transition-opacity duration-300",
           status === "idle" && input.length === 0 ? "opacity-100" : "opacity-0",
         )}
       >

@@ -141,12 +141,12 @@ export default function App() {
         onOpenSound={handleOpenSound}
       />
 
-      <main className="flex flex-1 items-center justify-center px-4 py-6">
+      <main className="flex flex-1 items-center justify-center px-4 py-4">
         <div className="w-full max-w-3xl">
           {state.status === "finished" && result ? (
             <TypingResults result={result} onRestart={handleRestart} />
           ) : (
-            <div className="flex flex-col gap-7">
+            <div className="flex flex-col gap-5">
               <TypingStats
                 stats={stats}
                 running={state.status === "running"}

@@ -9,7 +9,7 @@ function Key({ children }: { children: string }) {
 /** Keyboard-shortcut hints. */
 export default function Footer() {
   return (
-    <footer className="w-full py-6">
+    <footer className="w-full py-4">
       <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-center gap-x-6 gap-y-2 px-4 text-[11px] text-muted-foreground/70">
         <span className="flex items-center gap-1.5">
           <Key>tab</Key> + <Key>enter</Key> restart

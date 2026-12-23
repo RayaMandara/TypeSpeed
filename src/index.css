@@ -51,7 +51,7 @@
 }
 
 /*
- * TypeSpeed is dark-only: charcoal / navy background with a soft sky-blue
+ * SamTypeShii is dark-only: charcoal / navy background with a soft sky-blue
  * accent. Values live on :root and inherit everywhere.
  */
 :root {
@@ -116,5 +116,29 @@
     50% {
         opacity: 0;
     }
+}
+
+/* Passage viewport: a fixed 3-line window whose content slides up under a
+   soft fade, so long passages never push the page taller. */
+.ta-viewport {
+    -webkit-mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        #000 7%,
+        #000 88%,
+        transparent 100%
+    );
+    mask-image: linear-gradient(
+        to bottom,
+        transparent 0,
+        #000 7%,
+        #000 88%,
+        transparent 100%
+    );
+}
+
+.ta-text {
+    transition: transform 160ms ease-out;
+    will-change: transform;
 }
 

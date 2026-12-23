@@ -13,7 +13,7 @@ export interface TypingClubKeyboardProps {
   expectedChar?: string;
   /** Optional key press feedback event from parent typing engine */
   lastKeyEvent?: TypingClubKeyEvent | null;
-  /** Color theme ('dark' matches TypeSpeed, 'light' matches original TypingClub) */
+  /** Color theme ('dark' matches SamTypeShii, 'light' matches original TypingClub) */
   theme?: 'dark' | 'light';
   /** Show/hide TypingClub animated hand overlay */
   showHands?: boolean;
@@ -436,7 +436,7 @@ export const TypingClubKeyboard: React.FC<TypingClubKeyboardProps> = ({
     [getKeyCenter, showHands, syncGuideHands]
   );
 
-  // Sync external key event from TypeSpeed parent
+  // Sync external key event from the SamTypeShii parent
   useEffect(() => {
     if (!lastKeyEvent) return;
     triggerKeyFeedback(lastKeyEvent.code, lastKeyEvent.status);
@@ -749,7 +749,7 @@ export const TypingClubKeyboard: React.FC<TypingClubKeyboardProps> = ({
                       return next;
                     })
                   }
-                  className={`relative h-9 sm:h-11 min-w-0 flex flex-col items-center justify-center rounded-[5px] border transition-all duration-75 cursor-pointer ${
+                  className={`relative h-9 sm:h-10 min-w-0 flex flex-col items-center justify-center rounded-[5px] border transition-all duration-75 cursor-pointer ${
                     k.mod ? 'text-[8px] sm:text-[10px] font-normal' : 'text-[10px] sm:text-xs font-medium'
                   } ${isPressed ? 'translate-y-[1.5px] scale-[0.97]' : ''} ${keyColorClass}`}
                 >
