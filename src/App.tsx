@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Analytics } from "@vercel/analytics/react";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import HistoryPanel from "@/components/history/HistoryPanel";
@@ -186,6 +187,8 @@ export default function App() {
       />
 
       <SoundSettings open={soundOpen} onOpenChange={handleCloseSound} />
+
+      <Analytics />
     </div>
   );
 }
