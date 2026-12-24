@@ -1,13 +1,22 @@
 # Sound attribution
 
-All keyboard samples are short slices of **real mechanical keyboard typing
+The default Creamy letter sample, `creamy/linear.wav`, is from
+[ASMR KEYBOARD](https://mechvibes.com/sound-packs/asmr-keyboard-2)
+by Angel Lozano (MechVibes, revision 2, CC0). A strike starting at 482 ms
+was pitch-shifted, low-pass filtered, amplified, limited and faded.
+
+`quack.wav` is trimmed, amplified and faded from
+[single quack from a duck](https://freesound.org/people/Mikes-MultiMedia/sounds/418509/)
+by Mikes-MultiMedia, extracted from squashy555's ducks1.wav (CC0).
+
+The remaining keyboard samples are short slices of **real mechanical keyboard typing
 recordings** downloaded from [MechVibes Sound Effects](https://mechvibes.com/sound-effects).
 Slicing script: `scripts/slice-sounds.mjs` (original WAV downloads are kept
 outside the repository; re-download from the source URLs below to regenerate).
 
 | Files | Source recording | Author | License |
 | --- | --- | --- | --- |
-| `creamy/*.wav` | [Aula F75 Max typing](https://mechvibes.com/sound-packs/aula-f75-max-leobog-reaper-switch-2) — Leobog Reaper switches | SL4RZX (`samuel-quiceno`) | **CC0** — no credit required |
+| `creamy/{key-press,spacebar,enter,backspace}.wav` | [Aula F75 Max typing](https://mechvibes.com/sound-packs/aula-f75-max-leobog-reaper-switch-2) — Leobog Reaper switches | SL4RZX (`samuel-quiceno`) | **CC0** — no credit required |
 | `thocky/*.wav` | [SteelSeries Apex 3 TKL typing](https://mechvibes.com/sound-packs/thocky-keyboard) — Whisper-Quiet Gaming switches | Nqdv | **CC0** — no credit required |
 | `poppy/*.wav` | [Verve68 HE typing](https://mechvibes.com/sound-packs/verve68-he) — Akko magnetic switches | a1. ☆ (`member-160`) | **CC BY 4.0** — credit required |
 

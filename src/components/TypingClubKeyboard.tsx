@@ -55,6 +55,8 @@ interface HandAnimState {
   pressState: 'correct' | 'error' | 'neutral';
   pressTimer: ReturnType<typeof setTimeout> | null;
   keyPitch: number;
+  rowPitch: number;
+  velocity: Point[];
 }
 
 const KEYBOARD_ROWS: KeyDef[][] = [
@@ -161,6 +163,8 @@ function createEmptyHand(defaultX: number): HandAnimState {
     pressState: 'neutral',
     pressTimer: null,
     keyPitch: 48,
+    rowPitch: 44,
+    velocity: Array.from({ length: 6 }, () => ({ x: 0, y: 0 })),
   };
 }
 
@@ -190,128 +194,132 @@ function resolveKeyCode(codeOrChar: string): string {
   return KEY_CODE_BY_CHAR.get(codeOrChar.toLowerCase()) || codeOrChar;
 }
 
-function buildTypingClubHand(hs: HandAnimState, isLeft: boolean) {
-  const px = hs.palm.x;
-  const py = hs.palm.y;
-  const p = hs.keyPitch;
-  const s = isLeft ? 1 : -1;
-  const tips = hs.fingers;
-
-  const rTip = [p * 0.24, p * 0.26, p * 0.27, p * 0.26, p * 0.29];
-
-  const w01 = { x: px - p * 1.02 * s, y: py - p * 0.72 };
-  const w12 = { x: px - p * 0.34 * s, y: py - p * 0.86 };
-  const w23 = { x: px + p * 0.36 * s, y: py - p * 0.84 };
-  const w34 = { x: px + p * 1.08 * s, y: py - p * 0.18 };
-
-  const pinkyOuter = { x: px - p * 1.56 * s, y: py - p * 0.45 };
-  const palmOuter = { x: px - p * 1.62 * s, y: py + p * 0.32 };
-  const wristOuter = { x: px - p * 1.32 * s, y: py + p * 1.25 };
-  const armOuter = { x: px - p * 1.48 * s, y: py + p * 2.25 };
-
-  const thumbHeel = { x: px + p * 1.18 * s, y: py + p * 0.62 };
-  const wristInner = { x: px + p * 0.78 * s, y: py + p * 1.35 };
-  const armInner = { x: px + p * 0.74 * s, y: py + p * 2.25 };
-
-  function fingerGeom(bL: Point, bR: Point, tip: Point, r: number, isThumb: boolean) {
-    const bx = (bL.x + bR.x) / 2;
-    const by = (bL.y + bR.y) / 2;
-    const dx = tip.x - bx;
-    const dy = tip.y - by;
-    const dist = Math.hypot(dx, dy) || 1;
-    const ux = dx / dist;
-    const uy = dy / dist;
-    let nx = -uy;
-    let ny = ux;
-    if ((bR.x - bL.x) * nx + (bR.y - bL.y) * ny < 0) {
-      nx = -nx;
-      ny = -ny;
-    }
-
-    const rMid = r * 1.04;
-    const tipL = { x: tip.x - nx * r, y: tip.y - ny * r };
-    const tipR = { x: tip.x + nx * r, y: tip.y + ny * r };
-    const apex = { x: tip.x + ux * (r * 1.12), y: tip.y + uy * (r * 1.12) };
-
-    const curve = isThumb ? 0.14 : 0.04;
-    const midL = {
-      x: bx + dx * 0.52 - nx * rMid + nx * (dist * curve * (isThumb ? -1 : 0)),
-      y: by + dy * 0.52 - ny * rMid + ny * (dist * curve * (isThumb ? -1 : 0)),
-    };
-    const midR = {
-      x: bx + dx * 0.52 + nx * rMid,
-      y: by + dy * 0.52 + ny * rMid,
-    };
-
-    const c1 = { x: tipL.x + ux * r * 0.88, y: tipL.y + uy * r * 0.88 };
-    const c2 = { x: apex.x - nx * r * 0.58, y: apex.y - ny * r * 0.58 };
-    const c3 = { x: apex.x + nx * r * 0.58, y: apex.y + ny * r * 0.58 };
-    const c4 = { x: tipR.x + ux * r * 0.88, y: tipR.y + uy * r * 0.88 };
-
-    return { bL, bR, tipL, tipR, apex, midL, midR, c1, c2, c3, c4, ux, uy, nx, ny, bx, by, dx, dy };
-  }
-
-  const f0 = fingerGeom(pinkyOuter, w01, tips[0], rTip[0], false);
-  const f1 = fingerGeom(w01, w12, tips[1], rTip[1], false);
-  const f2 = fingerGeom(w12, w23, tips[2], rTip[2], false);
-  const f3 = fingerGeom(w23, w34, tips[3], rTip[3], false);
-  const f4 = fingerGeom(w34, thumbHeel, tips[4], rTip[4], true);
-
-  const pt = (v: Point) => `${v.x.toFixed(1)} ${v.y.toFixed(1)}`;
-
-  const outline = [
-    `M ${pt(armOuter)}`,
-    `C ${pt({ x: wristOuter.x - p * 0.08 * s, y: wristOuter.y + p * 0.45 })}, ${pt({ x: palmOuter.x - p * 0.05 * s, y: palmOuter.y + p * 0.55 })}, ${pt(palmOuter)}`,
-    `C ${pt({ x: palmOuter.x - p * 0.02 * s, y: palmOuter.y - p * 0.35 })}, ${pt({ x: pinkyOuter.x - p * 0.04 * s, y: pinkyOuter.y + p * 0.18 })}, ${pt(pinkyOuter)}`,
-    `Q ${pt(f0.midL)}, ${pt(f0.tipL)}`,
-    `C ${pt(f0.c1)}, ${pt(f0.c2)}, ${pt(f0.apex)}`,
-    `C ${pt(f0.c3)}, ${pt(f0.c4)}, ${pt(f0.tipR)}`,
-    `Q ${pt(f0.midR)}, ${pt({ x: w01.x - 1.5 * s, y: w01.y - 2 })}`,
-    `Q ${pt({ x: w01.x, y: w01.y + 3 })}, ${pt({ x: w01.x + 1.5 * s, y: w01.y - 2 })}`,
-    `Q ${pt(f1.midL)}, ${pt(f1.tipL)}`,
-    `C ${pt(f1.c1)}, ${pt(f1.c2)}, ${pt(f1.apex)}`,
-    `C ${pt(f1.c3)}, ${pt(f1.c4)}, ${pt(f1.tipR)}`,
-    `Q ${pt(f1.midR)}, ${pt({ x: w12.x - 1.5 * s, y: w12.y - 2 })}`,
-    `Q ${pt({ x: w12.x, y: w12.y + 3 })}, ${pt({ x: w12.x + 1.5 * s, y: w12.y - 2 })}`,
-    `Q ${pt(f2.midL)}, ${pt(f2.tipL)}`,
-    `C ${pt(f2.c1)}, ${pt(f2.c2)}, ${pt(f2.apex)}`,
-    `C ${pt(f2.c3)}, ${pt(f2.c4)}, ${pt(f2.tipR)}`,
-    `Q ${pt(f2.midR)}, ${pt({ x: w23.x - 1.5 * s, y: w23.y - 2 })}`,
-    `Q ${pt({ x: w23.x, y: w23.y + 3 })}, ${pt({ x: w23.x + 1.5 * s, y: w23.y - 2 })}`,
-    `Q ${pt(f3.midL)}, ${pt(f3.tipL)}`,
-    `C ${pt(f3.c1)}, ${pt(f3.c2)}, ${pt(f3.apex)}`,
-    `C ${pt(f3.c3)}, ${pt(f3.c4)}, ${pt(f3.tipR)}`,
-    `C ${pt({ x: f3.midR.x - p * 0.04 * s, y: f3.midR.y + p * 0.18 })}, ${pt({ x: w34.x - p * 0.16 * s, y: w34.y - p * 0.25 })}, ${pt(w34)}`,
-    `C ${pt({ x: w34.x + p * 0.22 * s, y: w34.y + p * 0.12 })}, ${pt({ x: f4.midL.x - p * 0.08 * s, y: f4.midL.y + p * 0.04 })}, ${pt(f4.tipL)}`,
-    `C ${pt(f4.c1)}, ${pt(f4.c2)}, ${pt(f4.apex)}`,
-    `C ${pt(f4.c3)}, ${pt(f4.c4)}, ${pt(f4.tipR)}`,
-    `C ${pt({ x: f4.midR.x + p * 0.08 * s, y: f4.midR.y + p * 0.2 })}, ${pt({ x: thumbHeel.x + p * 0.28 * s, y: thumbHeel.y - p * 0.12 })}, ${pt(thumbHeel)}`,
-    `C ${pt({ x: thumbHeel.x - p * 0.06 * s, y: thumbHeel.y + p * 0.36 })}, ${pt({ x: wristInner.x + p * 0.12 * s, y: wristInner.y - p * 0.2 })}, ${pt(wristInner)}`,
-    `L ${pt(armInner)}`,
-  ].join(' ');
-
-  const fingerList = [f0, f1, f2, f3, f4].map((fc, idx) => {
-    const baseCtrl = {
-      x: fc.bx - fc.ux * (p * 0.12),
-      y: fc.by - fc.uy * (p * 0.12),
-    };
-    return {
-      d: [
-        `M ${pt(fc.bL)}`,
-        `Q ${pt(fc.midL)}, ${pt(fc.tipL)}`,
-        `C ${pt(fc.c1)}, ${pt(fc.c2)}, ${pt(fc.apex)}`,
-        `C ${pt(fc.c3)}, ${pt(fc.c4)}, ${pt(fc.tipR)}`,
-        `Q ${pt(fc.midR)}, ${pt(fc.bR)}`,
-        `Q ${pt(baseCtrl)}, ${pt(fc.bL)}`,
-        'Z',
-      ].join(' '),
-      fc,
-      r: rTip[idx],
-      tip: tips[idx],
-    };
+// Work in key-width units, mirrored around the palm for the right hand.
+function handShape(h: HandAnimState, side: number) {
+  const local = (pt: Point) => ({
+    x: side * (pt.x - h.palm.x) / h.keyPitch,
+    y: (pt.y - h.palm.y) / h.rowPitch,
+  });
+  const tips = h.fingers.map(local);
+  const bases = [-0.93, -0.36, 0.24, 0.84];
+  const heights = [-0.98, -1.16, -1.23, -1.1];
+  const widths = [0.204, 0.228, 0.244, 0.236];
+  const digits = bases.map((x, i) => {
+    const y = heights[i];
+    const { x: tx, y: ty } = tips[i];
+    const r = widths[i];
+    const dx = tx - x;
+    const reach = Math.max(0.12, y - ty);
+    // A curled finger projects a shorter last segment. Uncurl as it reaches forward.
+    const curl = Math.max(0, Math.min(1, (2.05 - reach) / 0.92));
+    const bend = [0.15, 0.15, 0.14, 0.11][i] * curl * Math.max(0, 1 - Math.abs(dx) * 0.7);
+    const joint = x + dx * 0.61 - bend * 0.8;
+    const jy = y - reach * (0.53 + curl * 0.11);
+    const slope = dx * 0.18 + bend * 0.09;
+    const knuckle = r * Math.min(1.48, Math.hypot(1.12, dx / reach));
+    const angle = Math.atan2(tx - joint, jy - ty) * 0.78;
+    const sin = Math.sin(angle);
+    const cos = Math.cos(angle);
+    const cap = (across: number, forward: number) =>
+      `${tx + across*cos + forward*sin} ${ty + across*sin - forward*cos}`;
+    const crown = r * (1.46 - 0.32*curl);
+    const start = `${x - r * 1.15} ${y}`;
+    const end = `${x + r * 1.15} ${y}`;
+    const edge = `
+      C ${x-r*1.13+(joint-x)*0.31} ${y-reach*0.24} ${joint-knuckle-slope} ${jy+reach*0.18} ${joint-knuckle} ${jy}
+      S ${cap(-r, -reach*0.12)} ${cap(-r, 0)}
+      C ${cap(-r, crown)} ${cap(r, crown)} ${cap(r, 0)}
+      C ${cap(r, -reach*0.12)} ${joint+knuckle+slope} ${jy-reach*0.18} ${joint+knuckle} ${jy}
+      S ${x+r*1.13+(joint-x)*0.31} ${y-reach*0.24} ${end}`;
+    return { start, edge, end, r, angle: angle * 180 / Math.PI,
+      crease: `M ${joint-r*0.52} ${jy} q ${r*0.5} -0.055 ${r} 0` };
   });
 
-  return { outline, fingerList, px, py, p, s };
+  const { x, y } = tips[4];
+  digits.push({
+    start: '1.22 -0.23',
+    edge: `C 1.44 -0.26 ${x-0.32} ${y+0.08} ${x-0.22} ${y-0.12}
+      C ${x-0.06} ${y-0.44} ${x+0.32} ${y-0.26} ${x+0.24} ${y+0.11}
+      C ${x+0.12} ${y+0.57} 1.51 0.47 1.13 0.74`,
+    end: '1.13 0.74', angle: 26, r: 0.265, crease: '',
+  });
+  let outline = 'M -1.97 2.52 C -1.69 1.83 -1.16 1.27 -1.19 0.58 Q -1.26 -0.25 ' + digits[0].start;
+  digits.forEach(({ edge }, i) => {
+    outline += edge;
+    if (i < 3) {
+      const gap = (bases[i] + bases[i+1]) / 2;
+      const low = Math.max(heights[i], heights[i+1]) + 0.12;
+      outline += ` C ${gap-0.06} ${low} ${gap+0.06} ${low} ${digits[i+1].start}`;
+    } else if (i === 3) {
+      outline += ' C 1.13 -0.68 0.99 -0.21 1.22 -0.23';
+    }
+  });
+  outline += ' C 0.69 1.07 0.4 1.12 0.16 1.56 L -0.33 2.52';
+  return { outline, digits, tips };
+}
+
+function reachKey(h: HandAnimState, finger: number, key: Point, pressed: boolean) {
+  const rest = h.restFingers[finger];
+  // Use the thumb's natural contact point within the long spacebar.
+  const contactX = finger === 4 && Math.abs(key.x - rest.x) < 2 * h.keyPitch
+    ? rest.x + (key.x - rest.x) * 0.2
+    : key.x;
+  const dx = contactX - rest.x;
+  const dy = key.y - rest.y;
+  const p = h.keyPitch;
+  const row = h.rowPitch;
+  // Let the wrist carry long reaches, keeping the fingers in order.
+  const stretch = p * (finger === 4 ? 0.52 : dy > 0 ? 0.32 : 0.58);
+  const shiftX = dx - Math.max(-stretch, Math.min(stretch, dx*0.56));
+  const shiftY = dy < 0 ? dy * 0.46 : Math.max(dy * 0.72, dy - row * 0.38);
+  const dip = pressed ? row*0.09 : 0;
+  h.targetPalm = { x: h.restPalm.x + shiftX, y: h.restPalm.y + shiftY + dip*0.45 };
+  h.targetFingers = h.restFingers.map((pt, i) => {
+    if (i === finger) return { x: contactX, y: key.y + dip };
+    if (i === 4) {
+      const thumbDrift = Math.max(-0.25*p, Math.min(0.25*p, shiftX*0.26));
+      return { x: pt.x + shiftX - thumbDrift, y: pt.y + shiftY };
+    }
+    // Move adjacent fingers out of the way, but allow a gap on the trailing side.
+    const distance = Math.abs(i - finger);
+    const follow = 1 / (1 + distance);
+    const freeReach = dx - shiftX;
+    const pushing = (pt.x - rest.x) * freeReach > 0;
+    const spread = finger === 4 ? 0 : pushing
+      ? Math.sign(freeReach) * Math.max(0, Math.abs(freeReach) - distance * p * 0.015)
+      : freeReach * follow * 0.58;
+    const clearance = pushing && finger !== 4 && dy > 0
+      ? Math.sign(pt.x - rest.x) * Math.min(1, dy/row) * p * 0.14 * follow
+      : 0;
+    return {
+      x: pt.x + shiftX + spread + clearance,
+      y: pt.y + shiftY + (dy-shiftY)*follow*0.38 - dip*follow,
+    };
+  });
+}
+
+function spring(pt: Point, goal: Point, velocity: Point, speed: number, dt: number) {
+  // Analytic damped spring, preserving momentum when a new key interrupts a reach.
+  const ratio = 0.73;
+  const damping = speed * ratio;
+  const frequency = speed * Math.sqrt(1 - ratio ** 2);
+  const decay = Math.exp(-damping*dt);
+  const c = Math.cos(frequency*dt);
+  const s = Math.sin(frequency*dt)/frequency;
+  let moving = false;
+  for (const axis of ['x','y'] as const) {
+    const offset = pt[axis]-goal[axis];
+    const v = velocity[axis];
+    if (Math.abs(offset)<0.025 && Math.abs(v)<0.7) {
+      pt[axis] = goal[axis];
+      velocity[axis] = 0;
+    } else {
+      pt[axis] = goal[axis] + decay*(offset*c + (v+damping*offset)*s);
+      velocity[axis] = decay*(v*c - (damping*v+speed*speed*offset)*s);
+      moving = true;
+    }
+  }
+  return moving;
 }
 
 export const TypingClubKeyboard: React.FC<TypingClubKeyboardProps> = ({
@@ -323,6 +331,7 @@ export const TypingClubKeyboard: React.FC<TypingClubKeyboardProps> = ({
   onVirtualKey,
   className = '',
 }) => {
+  const redraw = useRef(() => {});
   const stageRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const leftHandRef = useRef<SVGGElement | null>(null);
@@ -353,7 +362,9 @@ export const TypingClubKeyboard: React.FC<TypingClubKeyboardProps> = ({
     };
   }, []);
 
+  const guideCodes = useRef(expectedCodes);
   const syncGuideHands = useCallback(() => {
+    redraw.current();
     const { L, R } = handsRef.current;
     for (const hs of [L, R]) {
       hs.guideFinger = -1;
@@ -364,9 +375,9 @@ export const TypingClubKeyboard: React.FC<TypingClubKeyboardProps> = ({
       }
     }
 
-    if (!showHands || !expectedCodes.length) return;
+    if (!showHands || !guideCodes.current.length) return;
 
-    for (const code of expectedCodes) {
+    for (const code of guideCodes.current) {
       const meta = KEY_META_BY_CODE.get(code);
       const target = getKeyCenter(code);
       if (!meta || !target) continue;
@@ -375,18 +386,10 @@ export const TypingClubKeyboard: React.FC<TypingClubKeyboardProps> = ({
 
       hs.guideFinger = meta.f;
       if (hs.pressFinger === -1) {
-        const restTip = hs.restFingers[meta.f];
-        const dx = target.x - restTip.x;
-        const dy = target.y - restTip.y;
-        hs.targetPalm = { x: hs.restPalm.x + dx * 0.18, y: hs.restPalm.y + dy * 0.16 };
-        hs.targetFingers = hs.restFingers.map((rf, idx) =>
-          idx === meta.f
-            ? { x: target.x, y: target.y }
-            : { x: rf.x + dx * 0.1, y: rf.y + dy * 0.09 }
-        );
+        reachKey(hs, meta.f, target, false);
       }
     }
-  }, [expectedCodes, getKeyCenter, showHands]);
+  }, [getKeyCenter, showHands]);
 
   const triggerKeyFeedback = useCallback(
     (rawCode: string, status: 'correct' | 'error' | 'neutral') => {
@@ -414,24 +417,16 @@ export const TypingClubKeyboard: React.FC<TypingClubKeyboardProps> = ({
       if (!hs.restFingers.length) return;
       if (hs.pressTimer) clearTimeout(hs.pressTimer);
 
-      const restTip = hs.restFingers[meta.f];
-      const dx = target.x - restTip.x;
-      const dy = target.y - restTip.y;
-
       hs.pressFinger = meta.f;
       hs.pressState = status;
-      hs.targetPalm = { x: hs.restPalm.x + dx * 0.22, y: hs.restPalm.y + dy * 0.2 + 3 };
-      hs.targetFingers = hs.restFingers.map((rf, idx) =>
-        idx === meta.f
-          ? { x: target.x, y: target.y + 3 }
-          : { x: rf.x + dx * 0.12, y: rf.y + dy * 0.1 }
-      );
+      reachKey(hs, meta.f, target, true);
+      redraw.current();
 
       hs.pressTimer = setTimeout(() => {
         hs.pressFinger = -1;
         hs.pressState = 'neutral';
         syncGuideHands();
-      }, 145);
+      }, 96);
     },
     [getKeyCenter, showHands, syncGuideHands]
   );
@@ -502,35 +497,26 @@ export const TypingClubKeyboard: React.FC<TypingClubKeyboardProps> = ({
     const pSpace = getKeyCenter('Space');
     if (!pA || !pS || !pD || !pF || !pJ || !pK || !pL || !pSemi || !pSpace) return;
 
-    const pitch = Math.max(24, pS.x - pA.x);
-    const palmDrop = pitch * 2.05;
+    const pitch = pS.x - pA.x;
+    const rowPitch = (pSpace.y - pD.y)/2;
+    const palmDrop = rowPitch * 2.32;
 
-    const leftPalmX = (pS.x + pD.x) / 2 + pitch * 0.05;
-    const leftRest: Point[] = [
-      { x: pA.x + pitch * 0.14, y: pA.y + pitch * 0.14 },
-      { x: pS.x + pitch * 0.06, y: pS.y + pitch * 0.02 },
-      { x: pD.x, y: pD.y - pitch * 0.04 },
-      { x: pF.x - pitch * 0.06, y: pF.y + pitch * 0.06 },
-      { x: leftPalmX + pitch * 2.05, y: pSpace.y - pitch * 0.04 },
+    // Rest in a small arc. Only the reaching finger needs to land on a key center.
+    const leftPalmX = (pS.x + pD.x) / 2 - pitch * 0.32;
+    const rightPalmX = (pK.x + pL.x) / 2 + pitch * 0.32;
+    const relaxed = (palmX: number, side: number, homeY: number) => [
+      { x: palmX - side * pitch * 0.59, y: homeY + rowPitch * 0.38 },
+      { x: palmX - side * pitch * 0.04, y: homeY + rowPitch * 0.14 },
+      { x: palmX + side * pitch * 0.56, y: homeY + rowPitch * 0.03 },
+      { x: palmX + side * pitch * 1.2, y: homeY + rowPitch * 0.2 },
+      { x: palmX + side * pitch * 1.94, y: pSpace.y - rowPitch * 0.24 },
     ];
-
-    const rightPalmX = (pK.x + pL.x) / 2 - pitch * 0.05;
-    const rightRest: Point[] = [
-      { x: pSemi.x - pitch * 0.14, y: pSemi.y + pitch * 0.14 },
-      { x: pL.x - pitch * 0.06, y: pL.y + pitch * 0.02 },
-      { x: pK.x, y: pK.y - pitch * 0.04 },
-      { x: pJ.x + pitch * 0.06, y: pJ.y + pitch * 0.06 },
-      { x: rightPalmX - pitch * 2.05, y: pSpace.y - pitch * 0.04 },
-    ];
+    const leftRest = relaxed(leftPalmX, 1, pD.y);
+    const rightRest = relaxed(rightPalmX, -1, pK.y);
 
     const L = handsRef.current.L;
     const R = handsRef.current.R;
 
-    // This callback is re-created on every keystroke (expectedChar flows
-    // into its dependency chain), so the ResizeObserver effect re-runs it
-    // constantly. Snapping the animated fingers back to rest on each of
-    // those runs cancels all motion during fast typing — only (re)initialize
-    // on mount or when the layout genuinely changed.
     const layoutUnchanged =
       L.restFingers.length === 5 &&
       R.restFingers.length === 5 &&
@@ -539,11 +525,13 @@ export const TypingClubKeyboard: React.FC<TypingClubKeyboardProps> = ({
       Math.abs(R.restFingers[0].x - rightRest[0].x) < 0.5 &&
       Math.abs(R.restFingers[0].y - rightRest[0].y) < 0.5 &&
       Math.abs(L.keyPitch - pitch) < 0.5;
-    if (layoutUnchanged) {
-      syncGuideHands();
-      return;
+    if (layoutUnchanged && Math.abs(L.rowPitch - rowPitch) < 0.5) return;
+
+    for (const hand of [L, R]) {
+      hand.velocity.forEach(v => { v.x = v.y = 0; });
     }
 
+    L.rowPitch = R.rowPitch = rowPitch;
     L.keyPitch = pitch;
     L.restPalm = { x: leftPalmX, y: pD.y + palmDrop };
     L.restFingers = leftRest;
@@ -565,8 +553,20 @@ export const TypingClubKeyboard: React.FC<TypingClubKeyboardProps> = ({
 
   // Re-sync guide whenever expectedChar changes
   useEffect(() => {
+    guideCodes.current = expectedCodes;
     syncGuideHands();
-  }, [syncGuideHands]);
+  }, [expectedCodes, syncGuideHands]);
+
+  useEffect(() => {
+    const timers = flashTimersRef.current;
+    const hands = handsRef.current;
+    return () => {
+      timers.forEach(clearTimeout);
+      for (const hand of Object.values(hands)) {
+        if (hand.pressTimer) clearTimeout(hand.pressTimer);
+      }
+    };
+  }, []);
 
   // Observe container resizes for accurate finger alignment
   useEffect(() => {
@@ -578,106 +578,81 @@ export const TypingClubKeyboard: React.FC<TypingClubKeyboardProps> = ({
     return () => ro.disconnect();
   }, [computeRestPositions]);
 
-  // Smooth 60fps SVG hand animation loop
   useEffect(() => {
-    let rafId = 0;
-    const isDark = theme === 'dark';
-
-    const drawSingleHand = (groupEl: SVGGElement | null, hs: HandAnimState, isLeft: boolean) => {
-      if (!groupEl || !hs.fingers.length) return;
-      groupEl.innerHTML = '';
-
-      const { outline, fingerList, px, py, p, s } = buildTypingClubHand(hs, isLeft);
-      const baseFill = isDark ? 'url(#tcDarkHandFill)' : 'url(#tcLightHandFill)';
-      const baseStroke = isDark ? 'url(#tcDarkStroke)' : 'url(#tcLightStroke)';
-      const detailStroke = isDark ? 'rgba(203, 213, 225, 0.25)' : 'rgba(139, 149, 165, 0.42)';
-
-      const handPath = document.createElementNS(SVG_NS, 'path');
-      handPath.setAttribute('d', outline);
-      handPath.setAttribute('fill', baseFill);
-      handPath.setAttribute('stroke', baseStroke);
-      handPath.setAttribute('stroke-width', '1.35');
-      handPath.setAttribute('stroke-linecap', 'round');
-      handPath.setAttribute('stroke-linejoin', 'round');
-      groupEl.appendChild(handPath);
-
-      fingerList.forEach((fp, idx) => {
-        const isPressed = hs.pressFinger === idx;
-        const isGuided = hs.guideFinger === idx && showKeyHint;
-
-        if (isPressed || isGuided) {
-          const hl = document.createElementNS(SVG_NS, 'path');
-          hl.setAttribute('d', fp.d);
-          if (isPressed && hs.pressState === 'error') {
-            hl.setAttribute('fill', 'rgba(239, 68, 68, 0.2)');
-            hl.setAttribute('stroke', '#ef4444');
-          } else {
-            hl.setAttribute('fill', 'rgba(56, 189, 248, 0.18)');
-            hl.setAttribute('stroke', isDark ? '#38bdf8' : '#3b82f6');
-          }
-          hl.setAttribute('stroke-width', '1.8');
-          hl.setAttribute('stroke-linejoin', 'round');
-          groupEl.appendChild(hl);
+    if (!showHands) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const dark = theme === 'dark';
+    const draw = (group: SVGGElement | null, h: HandAnimState, side: number) => {
+      if (!group || !h.fingers.length) return;
+      const { outline, digits, tips } = handShape(h, side);
+      group.setAttribute('transform', `translate(${h.palm.x} ${h.palm.y}) scale(${side*h.keyPitch} ${h.rowPitch})`);
+      let index = 0;
+      function path(d: string, fill: string, stroke: string, width: number, transform = '') {
+        let el = group!.children[index++];
+        if (!el) {
+          el = document.createElementNS(SVG_NS, 'path');
+          el.setAttribute('vector-effect', 'non-scaling-stroke');
+          el.setAttribute('stroke-linecap', 'round');
+          el.setAttribute('stroke-linejoin', 'round');
+          group!.appendChild(el);
         }
+        el.setAttribute('d', d);
+        el.setAttribute('fill', fill);
+        el.setAttribute('stroke', stroke);
+        el.setAttribute('stroke-width', String(width));
+        el.setAttribute('transform', transform);
+      }
+      const detail = dark ? '#dceafe55' : '#53678666';
+      path(outline, dark ? 'url(#tcDarkHandFill)' : 'url(#tcLightHandFill)',
+        dark ? 'url(#tcDarkStroke)' : 'url(#tcLightStroke)', 1.4);
+      const active = h.pressFinger >= 0 ? h.pressFinger : showKeyHint ? h.guideFinger : -1;
+      const color = h.pressState === 'error' ? '#fb7185' : h.pressState === 'correct' ? '#34d399' : dark ? '#55d6ff' : '#2563eb';
 
-        const { fc, r, tip } = fp;
-        const nailCx = tip.x + fc.ux * (r * 0.14);
-        const nailCy = tip.y + fc.uy * (r * 0.14);
-        const nail = document.createElementNS(SVG_NS, 'ellipse');
-        nail.setAttribute('cx', nailCx.toFixed(1));
-        nail.setAttribute('cy', nailCy.toFixed(1));
-        nail.setAttribute('rx', (r * 0.44).toFixed(1));
-        nail.setAttribute('ry', (r * 0.54).toFixed(1));
-        const deg = (Math.atan2(fc.dy, fc.dx) * 180) / Math.PI + 90;
-        nail.setAttribute('transform', `rotate(${deg.toFixed(1)} ${nailCx.toFixed(1)} ${nailCy.toFixed(1)})`);
-        nail.setAttribute('fill', 'none');
-        nail.setAttribute(
-          'stroke',
-          isPressed || isGuided
-            ? isPressed && hs.pressState === 'error'
-              ? '#ef4444'
-              : isDark
-              ? '#38bdf8'
-              : '#3b82f6'
-            : detailStroke
-        );
-        nail.setAttribute('stroke-width', '0.9');
-        groupEl.appendChild(nail);
+      const finger = digits[active];
+      const gradient = `tc${active === 4 ? 'Thumb' : 'Finger'}${color.slice(1)}`;
+      const edge = finger ? 'M '+finger.start+finger.edge : '';
+      path(edge, `url(#${gradient})`, 'none', 0);
+      path(edge, 'none', `url(#${gradient}Stroke)`, 2);
+      path('M 1.32 0.04 Q 0.98 0.15 0.8 0.55 M -0.86 -0.56 Q -0.82 -0.25 -0.72 -0.1', 'none', detail, 0.85);
+      digits.forEach(({ r, angle, crease }, i) => {
+        const { x, y } = tips[i];
+        path(crease, 'none', detail, 0.9);
+        path('M -.56 -.27 Q -.55 -.72 0 -.72 Q .55 -.72 .56 -.27 L .52 .25 Q .48 .55 0 .55 Q -.48 .55 -.52 .25 Z',
+          active === i ? '#ffffff25' : '#ffffff10', active === i ? color : detail, 0.9,
+          `translate(${x} ${y}) rotate(${angle}) scale(${r})`);
       });
-
-      const palmCurve = document.createElementNS(SVG_NS, 'path');
-      palmCurve.setAttribute(
-        'd',
-        `M ${(px + p * 0.45 * s).toFixed(1)} ${(py + p * 0.12).toFixed(1)} Q ${(px + p * 0.22 * s).toFixed(1)} ${(py + p * 0.48).toFixed(1)}, ${(px + p * 0.58 * s).toFixed(1)} ${(py + p * 0.78).toFixed(1)}`
-      );
-      palmCurve.setAttribute('fill', 'none');
-      palmCurve.setAttribute('stroke', detailStroke);
-      palmCurve.setAttribute('stroke-width', '1');
-      palmCurve.setAttribute('stroke-linecap', 'round');
-      groupEl.appendChild(palmCurve);
     };
 
-    const tick = () => {
-      const lerp = 0.24;
+    let frame = 0;
+    let last = 0;
+    const tick = (time: number) => {
+      const dt = reduced.matches ? 1 : last ? Math.min((time-last)/1000, 0.05) : 1/60;
+      last = time;
+      let moving = false;
       const { L, R } = handsRef.current;
-      for (const hs of [L, R]) {
-        if (!hs.fingers.length) continue;
-        hs.palm.x += (hs.targetPalm.x - hs.palm.x) * lerp;
-        hs.palm.y += (hs.targetPalm.y - hs.palm.y) * lerp;
-        for (let i = 0; i < hs.fingers.length; i++) {
-          hs.fingers[i].x += (hs.targetFingers[i].x - hs.fingers[i].x) * lerp;
-          hs.fingers[i].y += (hs.targetFingers[i].y - hs.fingers[i].y) * lerp;
-        }
+      for (const h of [L,R]) {
+        moving = spring(h.palm,h.targetPalm,h.velocity[5],29,dt) || moving;
+        h.fingers.forEach((pt,i) => {
+          const active = h.pressFinger >= 0 ? h.pressFinger : h.guideFinger;
+          const speed = active === i ? (h.pressFinger === i ? 58 : 39) : 31;
+          moving = spring(pt,h.targetFingers[i],h.velocity[i],speed,dt) || moving;
+        });
       }
-      if (showHands) {
-        drawSingleHand(leftHandRef.current, L, true);
-        drawSingleHand(rightHandRef.current, R, false);
-      }
-      rafId = requestAnimationFrame(tick);
+      draw(leftHandRef.current,L,1);
+      draw(rightHandRef.current,R,-1);
+      frame = moving && !reduced.matches ? requestAnimationFrame(tick) : 0;
     };
-
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    redraw.current = () => {
+      if (!frame) {
+        last = 0;
+        frame = requestAnimationFrame(tick);
+      }
+    };
+    redraw.current();
+    return () => {
+      cancelAnimationFrame(frame);
+      redraw.current = () => {};
+    };
   }, [showHands, showKeyHint, theme]);
 
   const isDark = theme === 'dark';
@@ -776,14 +751,24 @@ export const TypingClubKeyboard: React.FC<TypingClubKeyboardProps> = ({
         }`}
       >
         <defs>
+          {['#fb7185', '#34d399', isDark ? '#55d6ff' : '#2563eb'].flatMap(color =>
+            ['Thumb', 'Finger'].flatMap(name => ['', 'Stroke'].map(suffix => (
+              <linearGradient key={name+color+suffix} id={'tc'+name+color.slice(1)+suffix}
+                x1={name === 'Thumb' ? 1 : 0} x2="0" y1="0" y2={name === 'Thumb' ? 0 : 1}>
+                <stop stopColor={color} stopOpacity={suffix ? 1 : 0.32} />
+                <stop offset=".38" stopColor={color} stopOpacity={suffix ? 0.85 : 0.29} />
+                <stop offset="1" stopColor={color} stopOpacity="0" />
+              </linearGradient>
+            )))
+          )}
           <linearGradient id="tcLightHandFill" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#ffffff" stopOpacity="0.72" />
             <stop offset="78%" stopColor="#ffffff" stopOpacity="0.6" />
             <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
           </linearGradient>
           <linearGradient id="tcDarkHandFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0f172a" stopOpacity="0.58" />
-            <stop offset="78%" stopColor="#0f172a" stopOpacity="0.4" />
+            <stop offset="0%" stopColor="#7895bb" stopOpacity="0.31" />
+            <stop offset="78%" stopColor="#47618c" stopOpacity="0.32" />
             <stop offset="100%" stopColor="#0f172a" stopOpacity="0" />
           </linearGradient>
           <linearGradient id="tcLightStroke" x1="0" y1="0" x2="0" y2="1">
@@ -792,7 +777,7 @@ export const TypingClubKeyboard: React.FC<TypingClubKeyboardProps> = ({
             <stop offset="100%" stopColor="#9ca3af" stopOpacity="0.05" />
           </linearGradient>
           <linearGradient id="tcDarkStroke" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#cbd5e1" stopOpacity="0.65" />
+            <stop offset="0%" stopColor="#cbd5e1" stopOpacity="0.84" />
             <stop offset="80%" stopColor="#94a3b8" stopOpacity="0.45" />
             <stop offset="100%" stopColor="#94a3b8" stopOpacity="0.05" />
           </linearGradient>

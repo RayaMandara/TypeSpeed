@@ -57,15 +57,17 @@ const SETTINGS_KEY = "typespeed.sound.v2";
 /** Cap on simultaneous voices so rapid typing never turns into noise. */
 const MAX_VOICES = 10;
 
-type SoundBank = Partial<Record<KeySoundType, AudioBuffer>>;
+type SoundBank = Map<KeySoundType, Promise<AudioBuffer | null>>;
 
 let settings: SoundSettings = loadSettings();
 
 let context: AudioContext | null = null;
 let master: GainNode | null = null;
 const banks = new Map<SoundProfile, SoundBank>();
-const loading = new Map<SoundProfile, Promise<void>>();
+
 let activeVoices = 0;
+let quack: Promise<AudioBuffer | null> | undefined;
+let lastTypo = -Infinity;
 
 function isValidProfile(value: unknown): value is SoundProfile {
   return value === "creamy" || value === "thocky" || value === "soft-pop";
@@ -183,12 +185,20 @@ export async function ensureAudio(): Promise<void> {
       context = new Ctor();
       master = context.createGain();
       master.gain.value = settings.enabled ? settings.volume : 0;
-      master.connect(context.destination);
+      const compressor = context.createDynamicsCompressor();
+      compressor.threshold.value = -4;
+      compressor.knee.value = 3;
+      compressor.ratio.value = 12;
+      compressor.attack.value = 0.002;
+      compressor.release.value = 0.08;
+      master.connect(compressor).connect(context.destination);
+      quack = loadSample(context, "/sounds/quack.wav");
     } catch {
       context = null;
       return;
     }
   }
+  ensureProfile(settings.profile);
   if (context.state === "suspended") {
     try {
       await context.resume();
@@ -196,61 +206,64 @@ export async function ensureAudio(): Promise<void> {
       // Blocked by the browser — stays silent until the next gesture.
     }
   }
-  // Preload every profile up-front: local files, one fetch burst, and
-  // switching profiles later never leaves a keystroke silent.
-  await Promise.all(SOUND_PROFILES.map((profile) => ensureProfile(profile)));
+  SOUND_PROFILES.forEach(ensureProfile);
+  await Promise.all(Array.from(banks.values(), bank => Promise.all(bank.values())));
 }
 
-async function ensureProfile(profile: SoundProfile): Promise<void> {
-  if (banks.has(profile) || loading.has(profile) || !context) return;
-
-  const promise = (async () => {
-    const bank: SoundBank = {};
-    const types: KeySoundType[] = [
-      "letter",
-      "space",
-      "enter",
-      "backspace",
-      "modifier",
-    ];
-    await Promise.all(
-      types.map(async (type) => {
-        try {
-          const response = await fetch(
-            `/sounds/${PROFILE_DIRS[profile]}/${FILE_FOR_KEY[type]}.wav`,
-          );
-          if (!response.ok) return;
-          const bytes = await response.arrayBuffer();
-          bank[type] = await context!.decodeAudioData(bytes);
-        } catch {
-          // Missing or undecodable sample — that key stays silent.
-        }
-      }),
-    );
-    banks.set(profile, bank);
-    loading.delete(profile);
-  })();
-
-  loading.set(profile, promise);
-  await promise;
+async function loadSample(ctx: AudioContext, url: string): Promise<AudioBuffer | null> {
+  try {
+    const response = await fetch(url);
+    if (response.ok) return await ctx.decodeAudioData(await response.arrayBuffer());
+  } catch {
+    // A missing or undecodable sample should never interrupt typing.
+  }
+  return null;
 }
 
-/**
- * Plays one keystroke sample. Safe to call on every keydown: it no-ops when
- * sound is off, the context is not ready, the bank is missing, or the voice
- * cap is reached.
- */
+function ensureProfile(profile: SoundProfile) {
+  if (!context || banks.has(profile)) return;
+  const bank: SoundBank = new Map();
+  for (const type of Object.keys(FILE_FOR_KEY) as KeySoundType[]) {
+    const file = profile === "creamy" && type === "letter" ? "linear" : FILE_FOR_KEY[type];
+    bank.set(type, loadSample(context, `/sounds/${PROFILE_DIRS[profile]}/${file}.wav`));
+  }
+  banks.set(profile, bank);
+}
+
 export function playKey(type: KeySoundType): void {
+  if (!settings.enabled || !settings.volume || !context) return;
+  const profile = settings.profile;
+  const rate = profile === "creamy" && type === "letter" ? 0.96 + Math.random() * 0.08 : 1;
+  const start = performance.now();
+  void banks.get(profile)?.get(type)?.then((sample) => {
+    if (performance.now() - start < 300 && profile === settings.profile) {
+      playSample(sample, rate);
+    }
+  });
+}
+
+export function playTypo(): void {
+  if (!settings.enabled || !settings.volume || !quack) return;
+  const start = performance.now();
+  void quack.then((sample) => {
+    const now = performance.now();
+    if (now - start > 300 || now - lastTypo < 105) return;
+    lastTypo = now;
+    playSample(sample);
+  });
+}
+
+function playSample(buffer: AudioBuffer | null | undefined, rate = 1): void {
   if (!settings.enabled || settings.volume <= 0) return;
   if (!context || context.state !== "running" || !master) return;
   if (activeVoices >= MAX_VOICES) return;
 
-  const buffer = banks.get(settings.profile)?.[type];
   if (!buffer) return;
 
   try {
     const source = context.createBufferSource();
     source.buffer = buffer;
+    source.playbackRate.value = rate;
     source.connect(master);
     activeVoices += 1;
     source.onended = () => {
@@ -263,7 +276,7 @@ export function playKey(type: KeySoundType): void {
 }
 
 /** Preloads the active profile once the user interacts for the first time. */
-export function primeAudioOnFirstGesture(): void {
+export function primeAudioOnFirstGesture() {
   if (typeof window === "undefined") return;
   const onGesture = () => {
     window.removeEventListener("pointerdown", onGesture);
@@ -272,4 +285,8 @@ export function primeAudioOnFirstGesture(): void {
   };
   window.addEventListener("pointerdown", onGesture);
   window.addEventListener("keydown", onGesture);
+  return () => {
+    window.removeEventListener("pointerdown", onGesture);
+    window.removeEventListener("keydown", onGesture);
+  };
 }

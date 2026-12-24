@@ -14,7 +14,7 @@ import { useTypingHistory } from "@/hooks/useTypingHistory";
 import { useTypingTest } from "@/hooks/useTypingTest";
 import { buildResult, computeStats } from "@/lib/typingMachine";
 import { generateId } from "@/lib/storage";
-import { keyTypeForCode, playKey, primeAudioOnFirstGesture } from "@/lib/sound";
+import { keyTypeForCode, playKey, playTypo, primeAudioOnFirstGesture } from "@/lib/sound";
 
 /** Non-printable keys that still deserve neutral feedback on the keyboard. */
 const NEUTRAL_KEY_CODES = new Set([
@@ -44,14 +44,18 @@ export default function App() {
   const [lastKeyEvent, setLastKeyEvent] = useState<TypingClubKeyEvent | null>(null);
 
   // Audio starts only after the first user gesture (autoplay policy).
-  useEffect(() => {
-    primeAudioOnFirstGesture();
-  }, []);
+  useEffect(primeAudioOnFirstGesture, []);
 
   // Mirror the typing state for the long-lived keydown listener below.
   const stateRef = useRef(state);
   useEffect(() => {
+    const previous = stateRef.current;
     stateRef.current = state;
+    if (state.input.length > previous.input.length &&
+        state.input.slice(previous.input.length) !==
+          state.passage.slice(previous.input.length, state.input.length)) {
+      playTypo();
+    }
   });
 
   // Single global keydown source for the keyboard visuals and the
